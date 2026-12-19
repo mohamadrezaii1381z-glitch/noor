@@ -139,65 +139,12 @@ function normalizeSearch(value: string) {
     .trim();
 }
 
-function formatDate(value?: string) {
-  if (!value) return undefined;
-  const parsed = new Date(`${value.slice(0, 10)}T12:00:00Z`);
-  if (Number.isNaN(parsed.getTime())) return value;
-  return new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
-    year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC',
-  }).format(parsed);
-}
-
-function gradeLabel(grade?: Memorial['evidence_grade']) {
-  return grade ? `درجهٔ شواهد ${grade}` : undefined;
-}
-
-function verificationLabel(person: Memorial) {
-  const status = person.verification_status?.toLocaleLowerCase();
-  if (status && /government-list inclusion only|not independent verification/.test(status)) {
-    return 'فقط درج در فهرست دولتی؛ تأیید مستقل هویت نیست';
-  }
-  if (person.evidence_grade === 'D') return 'سرنخ درجهٔ D · تأییدنشده';
-  if (status && /verified|confirmed|تأیید/.test(status) && !/unverified|not verified|تأییدنشده|pending/.test(status)) {
-    return 'تأییدشده در منبع';
-  }
-  if (status) return 'در انتظار تأیید';
-  return 'وضعیت تأیید در منبع مشخص نشده';
-}
-
 function Profile({ person, onClose }: { person: Memorial; onClose: () => void }) {
-  const place = [person.city, person.province].filter(Boolean).join('، ');
-  const date = formatDate(person.date_of_death);
-  const references = person.source_references || [];
-  const displayName = person.name_fa || person.name_en;
-  return <section className="profile-card text-profile" aria-label={displayName ? `یادمان ${displayName}` : `یادمان ${person.source_id}`}>
+  const displayName = person.name_fa || person.name_en || '';
+  return <section className="profile-card text-profile name-only-profile" aria-label={displayName ? `یادمان ${displayName}` : 'یادمان'}>
     <button className="close-profile" aria-label="بستن یادمان" onClick={onClose}><X size={18} /></button>
     <div className="profile-content">
-      <div className="profile-eyebrow"><span className="tiny-star" /> نام درج‌شده در فهرست یادبود دولتی</div>
-      {person.name_fa && <h2>{person.name_fa}</h2>}
-      {person.name_en && <div className="latin-name" dir="ltr">{person.name_en}</div>}
-      {!displayName && <div className="profile-id" dir="ltr">{person.source_id}</div>}
-      <div className="verification-state" data-grade={person.evidence_grade || 'unknown'}>{verificationLabel(person)}</div>
-      <div className="profile-facts">
-        {person.age !== undefined && <div><span>سن</span><b>{person.age}</b></div>}
-        {place && <div><span>شهر و استان</span><b>{place}</b></div>}
-        {date && <div><span>تاریخ درگذشت</span><b dir="ltr">{date}</b></div>}
-        {gradeLabel(person.evidence_grade) && <div><span>ارزیابی شواهد</span><b>{gradeLabel(person.evidence_grade)}</b></div>}
-        <div><span>شناسهٔ ردیف منبع (موقت)</span><b dir="ltr">{person.source_id}</b></div>
-      </div>
-      {person.biography && <div className="story" dir="rtl">{person.biography}</div>}
-      {person.biography_en && <div className="story" dir="ltr">{person.biography_en}</div>}
-      {person.description && person.description !== person.biography && <div className="story" dir="rtl">{person.description}</div>}
-      {person.description_en && <div className="story" dir="ltr">{person.description_en}</div>}
-      {references.length > 0 && <div className="source-references">
-        <h3>ارجاع‌های منبع</h3>
-        {references.map((reference, index) => <a key={`${reference.url}-${index}`} href={reference.url} target="_blank" rel="noreferrer">
-          {reference.title || reference.url} <ArrowUpRight size={13} />
-        </a>)}
-      </div>}
-      {person.source_url && /^https?:\/\//i.test(person.source_url) && <a className="source-link" href={person.source_url} target="_blank" rel="noreferrer">
-        مشاهدهٔ فهرست یادبود دولتی <ArrowUpRight size={14} />
-      </a>}
+      {displayName && <h2>{displayName}</h2>}
     </div>
   </section>;
 }
@@ -243,6 +190,7 @@ export default function App() {
   const [people, setPeople] = useState<Memorial[]>([]);
   const [summary, setSummary] = useState<DatasetSummary>(emptySummary);
   const [loadState, setLoadState] = useState<LoadState>('loading');
+  const [isZoomed, setIsZoomed] = useState(false);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Memorial | null>(null);
   const [showReport, setShowReport] = useState(false);
@@ -340,11 +288,11 @@ export default function App() {
     setQuery('');
   };
 
-  return <main className="experience" dir="rtl">
-    <Galaxy people={people} selected={selected} onSelect={openPerson} />
+  return <main className={`experience${isZoomed ? ' zoomed-in' : ''}`} dir="rtl">
+    <Galaxy people={people} selected={selected} onSelect={openPerson} onZoomChange={setIsZoomed} />
     <div className="vignette" aria-hidden="true" />
     <header className="topbar">
-      <a className="brand" href="#top" aria-label="نور، آغاز"><span className="brand-mark"><i /><i /><i /></span><span>نور</span><small>کهکشان یادبود</small></a>
+      <a className="brand" href="#top" aria-label="نور، آغاز"><span className="brand-mark"><i /><i /><i /></span><span>نور</span><small>جاویدنام‌های ابدی</small></a>
       <div className="top-meta"><span className="live-dot" />{loadState === 'loading' ? 'در حال گشودن آسمان' : `${people.length.toLocaleString('fa-IR')} ستارهٔ ثبت‌شده`}<span className="meta-divider" /><button className="report-button" onClick={() => setShowReport(true)}>گزارش داده‌ها <ArrowUpRight size={14} /></button></div>
     </header>
 
@@ -359,13 +307,13 @@ export default function App() {
     <section className="explore-tools" aria-label="جست‌وجوی نام‌ها">
       <label className="search-box">
         <Search size={17} strokeWidth={1.5} />
-        <input ref={searchInput} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="جست‌وجو: فارسی، انگلیسی یا شناسه" aria-label="جست‌وجو در نام‌ها و شناسهٔ آرشیو" disabled={!people.length} />
+        <input ref={searchInput} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="جست‌وجوی نام" aria-label="جست‌وجو در نام‌ها" disabled={!people.length} />
         {query && <button className="clear-search" onClick={() => setQuery('')} aria-label="پاک کردن"><X size={15} /></button>}
         <kbd>⌘ K</kbd>
       </label>
       {query && <div className="search-results">
         {results.length ? results.map((person) => <button className="search-result" key={String(person.source_id)} onClick={() => openPerson(person)}>
-          <span className="result-name">{person.name_fa || person.name_en || String(person.source_id)}<small>{person.name_fa && person.name_en ? person.name_en : person.source_id}</small></span><ArrowDownLeft size={15} />
+          <span className="result-name">{person.name_fa || person.name_en || '—'}</span><ArrowDownLeft size={15} />
         </button>) : <div className="no-results">{people.length ? 'نام یا شناسه‌ای با این عبارت پیدا نشد' : 'فایل محلی آرشیو هنوز در دسترس نیست'}</div>}
       </div>}
     </section>
