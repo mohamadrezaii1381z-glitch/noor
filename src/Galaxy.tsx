@@ -89,7 +89,7 @@ const nebulaFragment = `
     float filament = pow(max(0.0, 1.0 - abs(cloud - 0.56) * 3.7), 3.0);
     float edge = pow(max(0.0, 1.0 - abs(vUv.y * 2.0 - 1.0)), 0.72);
     float radius = length(vPosition.xy);
-    float radialFade = smoothstep(0.7, 1.8, radius) * (1.0 - smoothstep(13.5, 14.8, radius));
+    float radialFade = smoothstep(0.06, 0.52, radius) * (1.0 - smoothstep(13.5, 14.8, radius));
 
     vec3 color = mix(vec3(0.035, 0.25, 0.64), vec3(0.24, 0.34, 0.92), smoothstep(0.35, 0.68, fine));
     color = mix(color, vec3(0.56, 0.22, 0.77), smoothstep(0.48, 0.78, cloud + fine * 0.12));
@@ -220,6 +220,40 @@ const inflowFragment = `
     #include <colorspace_fragment>
   }
 `;
+const dustVertex = `
+  attribute vec3 aDirection;
+  attribute float aLength;
+  attribute float aPhase;
+  attribute float aSpeed;
+  attribute float aSize;
+  attribute vec3 aColor;
+  uniform float uTime;
+  uniform float uPixelRatio;
+  varying vec3 vColor;
+  varying float vFade;
+  void main() {
+    float travel = fract(aPhase + uTime * aSpeed);
+    vec3 movingPosition = position + aDirection * travel * aLength;
+    vec4 viewPosition = modelViewMatrix * vec4(movingPosition, 1.0);
+    gl_Position = projectionMatrix * viewPosition;
+    gl_PointSize = min(5.0, aSize * uPixelRatio * (110.0 / max(1.0, -viewPosition.z)));
+    vColor = aColor;
+    vFade = sin(travel * 3.14159) * (0.4 + 0.6 * (1.0 - travel));
+  }
+`;
+const dustFragment = `
+  varying vec3 vColor;
+  varying float vFade;
+  void main() {
+    float d = length(gl_PointCoord - vec2(0.5));
+    if (d > 0.5) discard;
+    float core = exp(-d * 20.0);
+    float haze = exp(-d * 5.0) * 0.18;
+    gl_FragColor = vec4(vColor, (core * 0.65 + haze) * vFade);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
 
 function createInflowGeometry(seed: number) {
   const path: THREE.Vector3[] = [];
@@ -240,6 +274,43 @@ function hash01(text: string) {
   let hash = 2166136261;
   for (const char of text) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
   return (hash >>> 0) / 4294967296;
+}
+
+function createCoreDustGeometry(count: number) {
+  const positions = new Float32Array(count * 3);
+  const directions = new Float32Array(count * 3);
+  const lengths = new Float32Array(count);
+  const phases = new Float32Array(count);
+  const speeds = new Float32Array(count);
+  const sizes = new Float32Array(count);
+  const colors = new Float32Array(count * 3);
+  const palette = ['#fff5df', '#b9d9ff', '#ffd79a'].map((color) => new THREE.Color(color));
+
+  for (let i = 0; i < count; i++) {
+    const rand = (slot: string) => hash01(`core-dust:${i}:${slot}`);
+    const angle = rand('angle') * Math.PI * 2;
+    const spread = 0.08 + rand('spread') * 0.34;
+    const hemisphere = rand('hemisphere') > 0.24 ? 1 : -1;
+    const direction = new THREE.Vector3(Math.cos(angle) * spread, Math.sin(angle) * spread, hemisphere).normalize();
+    positions.set([0, 0, 0], i * 3);
+    directions.set([direction.x, direction.y, direction.z], i * 3);
+    lengths[i] = 1.4 + rand('length') * 5.0;
+    phases[i] = rand('phase');
+    speeds[i] = 0.035 + rand('speed') * 0.045;
+    sizes[i] = 0.55 + rand('size') * 1.4;
+    const color = palette[Math.floor(rand('color') * palette.length)];
+    colors.set([color.r, color.g, color.b], i * 3);
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('aDirection', new THREE.BufferAttribute(directions, 3));
+  geometry.setAttribute('aLength', new THREE.BufferAttribute(lengths, 1));
+  geometry.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+  geometry.setAttribute('aSpeed', new THREE.BufferAttribute(speeds, 1));
+  geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+  geometry.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+  return geometry;
 }
 
 function sourceIdentity(person: Memorial) {
@@ -274,7 +345,7 @@ function createArmRibbon(arm: number, branch: number, layer: number, strengthSca
 
   for (let row = 0; row <= rows; row++) {
     const t = row / rows;
-    const radius = 0.8 + t * 13.7;
+    const radius = 0.08 + t * 14.42;
     const theta = arm * Math.PI * 2 / 3 + radius * 0.43 + branch + Math.sin(radius * 0.71 + arm) * 0.026;
     const dx = Math.cos(theta) - radius * 0.43 * Math.sin(theta);
     const dy = 0.74 * (Math.sin(theta) + radius * 0.43 * Math.cos(theta));
@@ -377,6 +448,28 @@ function DecorativeStars({ mode, count }: { mode: 'background' | 'clusters'; cou
     toneMapped: false,
   }), []);
   useFrame((state) => { material.uniforms.uPixelRatio.value = Math.min(state.gl.getPixelRatio(), 1.5); });
+  return <points geometry={geometry} material={material} raycast={ignoreRaycast} />;
+}
+
+function CoreDust() {
+  const { gl } = useThree();
+  const geometry = useMemo(() => createCoreDustGeometry(420), []);
+  const material = useMemo(() => new THREE.ShaderMaterial({
+    vertexShader: dustVertex,
+    fragmentShader: dustFragment,
+    uniforms: {
+      uTime: { value: 0 },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 1.5) },
+    },
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  }), []);
+  useFrame((state) => {
+    material.uniforms.uTime.value = state.clock.elapsedTime;
+    material.uniforms.uPixelRatio.value = Math.min(gl.getPixelRatio(), 1.5);
+  });
   return <points geometry={geometry} material={material} raycast={ignoreRaycast} />;
 }
 
@@ -497,6 +590,7 @@ function Core() {
         <meshBasicMaterial color="#76aaff" transparent opacity={0.24} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
       </mesh>
       {inflows.map((geometry, index) => <mesh key={`inflow-${index}`} geometry={geometry} material={inflowMaterial} raycast={ignoreRaycast} />)}
+      <CoreDust />
       <mesh material={nearJetMaterial} position={[0, 0, 2.9]} rotation={[Math.PI / 2, 0, 0]} raycast={ignoreRaycast}>
         <cylinderGeometry args={[0.012, 0.27, 5.8, 28, 12, true]} />
       </mesh>
@@ -617,8 +711,8 @@ function Scene({ people, selected, onSelect }: {
       {people.length > 0 && <StarField people={people} selected={selected} onSelect={onSelect} controls={controls} galaxyRotation={galaxyRotation} />}
     </group>
     <Core />
-    <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.065}
-      rotateSpeed={0.32} zoomSpeed={0.68} minDistance={3.2} maxDistance={52}
+    <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.075}
+      rotateSpeed={0.32} zoomSpeed={0.92} minDistance={1.35} maxDistance={68}
       enablePan={false} />
   </>;
 }
