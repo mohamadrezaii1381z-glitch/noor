@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.vercel/
+/data/
+*.xlsx
+.env
+.env.*
+!.env.example
