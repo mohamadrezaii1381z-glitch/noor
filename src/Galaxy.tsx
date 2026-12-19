@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, type RefObject } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
@@ -255,7 +255,7 @@ const dustFragment = `
   }
 `;
 
-function createInflowGeometry(seed: number) {
+function createInflowGeometry(seed: number, segments = 180, radialSegments = 5) {
   const path: THREE.Vector3[] = [];
   for (let i = 0; i <= 100; i++) {
     const t = i / 100;
@@ -267,7 +267,7 @@ function createInflowGeometry(seed: number) {
       0.035 + Math.sin(t * 8.0 + seed) * 0.045,
     ));
   }
-  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path), 180, 0.014, 5, false);
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path), segments, 0.014, radialSegments, false);
 }
 
 function hash01(text: string) {
@@ -329,9 +329,7 @@ function starPoint(person: Memorial): [number, number, number] {
   return [x, y, z];
 }
 
-function createArmRibbon(arm: number, branch: number, layer: number, strengthScale: number) {
-  const rows = 176;
-  const columns = 20;
+function createArmRibbon(arm: number, branch: number, layer: number, strengthScale: number, rows: number, columns: number) {
   const positions: number[] = [];
   const uvs: number[] = [];
   const tints: number[] = [];
@@ -451,9 +449,9 @@ function DecorativeStars({ mode, count }: { mode: 'background' | 'clusters'; cou
   return <points geometry={geometry} material={material} raycast={ignoreRaycast} />;
 }
 
-function CoreDust() {
+function CoreDust({ count }: { count: number }) {
   const { gl } = useThree();
-  const geometry = useMemo(() => createCoreDustGeometry(420), []);
+  const geometry = useMemo(() => createCoreDustGeometry(count), [count]);
   const material = useMemo(() => new THREE.ShaderMaterial({
     vertexShader: dustVertex,
     fragmentShader: dustFragment,
@@ -473,17 +471,21 @@ function CoreDust() {
   return <points geometry={geometry} material={material} raycast={ignoreRaycast} />;
 }
 
-function NebulaArms() {
+function NebulaArms({ compact }: { compact: boolean }) {
   const geometries = useMemo(() => {
     const result: THREE.BufferGeometry[] = [];
+    const rows = compact ? 112 : 176;
+    const columns = compact ? 14 : 20;
     for (let arm = 0; arm < 3; arm++) {
-      result.push(createArmRibbon(arm, 0, -0.28, 1));
-      result.push(createArmRibbon(arm, 0, 0, 1));
-      result.push(createArmRibbon(arm, 0, 0.28, 0.8));
-      result.push(createArmRibbon(arm, arm % 2 === 0 ? 0.18 : -0.18, 0.12, 0.72));
+      result.push(createArmRibbon(arm, 0, compact ? 0 : -0.28, 1, rows, columns));
+      if (!compact) {
+        result.push(createArmRibbon(arm, 0, 0, 1, rows, columns));
+        result.push(createArmRibbon(arm, 0, 0.28, 0.8, rows, columns));
+      }
+      result.push(createArmRibbon(arm, arm % 2 === 0 ? 0.18 : -0.18, 0.12, compact ? 0.58 : 0.72, rows, columns));
     }
     return result;
-  }, []);
+  }, [compact]);
   const material = useMemo(() => new THREE.ShaderMaterial({
     vertexShader: nebulaVertex,
     fragmentShader: nebulaFragment,
@@ -501,6 +503,7 @@ function NebulaArms() {
 }
 
 function Core() {
+  const compact = useThree((state) => state.size.width < 760);
   const core = useRef<THREE.Group>(null!);
   const disk = useRef<THREE.Group>(null!);
   const ringA = useRef<THREE.Mesh>(null!);
@@ -545,7 +548,14 @@ function Core() {
     blending: THREE.AdditiveBlending,
     toneMapped: false,
   }), []);
-  const inflows = useMemo(() => Array.from({ length: 6 }, (_, index) => createInflowGeometry(index * Math.PI / 3)), []);
+  const inflows = useMemo(() => {
+    const count = compact ? 3 : 6;
+    return Array.from({ length: count }, (_, index) => createInflowGeometry(
+      index * Math.PI * 2 / count,
+      compact ? 100 : 180,
+      compact ? 4 : 5,
+    ));
+  }, [compact]);
 
   useFrame((state, delta) => {
     const time = state.clock.elapsedTime;
@@ -555,9 +565,11 @@ function Core() {
     inflowMaterial.uniforms.uTime.value = time;
     core.current.rotation.z += delta * 0.0038;
     disk.current.rotation.z += delta * 0.045;
-    ringA.current.rotation.z += delta * 0.027;
-    ringB.current.rotation.z -= delta * 0.018;
-    ringC.current.rotation.x += delta * 0.011;
+    if (!compact) {
+      ringA.current.rotation.z += delta * 0.027;
+      ringB.current.rotation.z -= delta * 0.018;
+      ringC.current.rotation.x += delta * 0.011;
+    }
   });
 
   return <group ref={core}>
@@ -571,26 +583,26 @@ function Core() {
     </mesh>
     <group ref={disk} rotation={[0.06, 0, 0]}>
       <mesh material={diskMaterial} raycast={ignoreRaycast}>
-        <ringGeometry args={[0.32, 2.24, 360, 28]} />
+        <ringGeometry args={[0.32, 2.24, compact ? 180 : 360, compact ? 16 : 28]} />
       </mesh>
       <mesh scale={[1, 1, 0.9]} raycast={ignoreRaycast}>
         <sphereGeometry args={[0.31, 48, 48]} />
         <meshBasicMaterial color="#010207" toneMapped={false} />
       </mesh>
-      <mesh ref={ringA} raycast={ignoreRaycast}>
+      {!compact && <mesh ref={ringA} raycast={ignoreRaycast}>
         <torusGeometry args={[0.355, 0.018, 10, 160]} />
         <meshBasicMaterial color="#fff1d4" transparent opacity={0.86} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
-      </mesh>
-      <mesh ref={ringB} raycast={ignoreRaycast}>
+      </mesh>}
+      {!compact && <mesh ref={ringB} raycast={ignoreRaycast}>
         <torusGeometry args={[0.43, 0.012, 8, 160]} />
         <meshBasicMaterial color="#ffad54" transparent opacity={0.58} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
-      </mesh>
-      <mesh ref={ringC} rotation={[0.08, 0.03, 0.2]} raycast={ignoreRaycast}>
+      </mesh>}
+      {!compact && <mesh ref={ringC} rotation={[0.08, 0.03, 0.2]} raycast={ignoreRaycast}>
         <torusGeometry args={[2.08, 0.014, 8, 192]} />
         <meshBasicMaterial color="#76aaff" transparent opacity={0.24} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
-      </mesh>
+      </mesh>}
       {inflows.map((geometry, index) => <mesh key={`inflow-${index}`} geometry={geometry} material={inflowMaterial} raycast={ignoreRaycast} />)}
-      <CoreDust />
+      <CoreDust count={compact ? 150 : 420} />
       <mesh material={nearJetMaterial} position={[0, 0, 2.9]} rotation={[Math.PI / 2, 0, 0]} raycast={ignoreRaycast}>
         <cylinderGeometry args={[0.012, 0.27, 5.8, 28, 12, true]} />
       </mesh>
@@ -695,6 +707,7 @@ function Scene({ people, selected, onSelect, onZoomChange }: {
   onSelect: (person: Memorial) => void;
   onZoomChange: (zoomed: boolean) => void;
 }) {
+  const compact = useThree((state) => state.size.width < 760);
   const controls = useRef<any>(null);
   const galaxyRotation = useRef<THREE.Group>(null!);
   const zoomed = useRef(false);
@@ -714,17 +727,29 @@ function Scene({ people, selected, onSelect, onZoomChange }: {
   return <>
     <color attach="background" args={['#03050a']} />
     <fog attach="fog" args={['#03050a', 48, 108]} />
-    <DecorativeStars mode="background" count={1500} />
+    <DecorativeStars mode="background" count={compact ? 550 : 1500} />
     <group ref={galaxyRotation}>
-      <NebulaArms />
-      <DecorativeStars mode="clusters" count={2600} />
+      <NebulaArms compact={compact} />
+      <DecorativeStars mode="clusters" count={compact ? 900 : 2600} />
       {people.length > 0 && <StarField people={people} selected={selected} onSelect={onSelect} controls={controls} galaxyRotation={galaxyRotation} />}
     </group>
     <Core />
-    <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.075}
-      rotateSpeed={0.32} zoomSpeed={0.92} minDistance={1.35} maxDistance={68}
-      enablePan={false} />
+    <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={compact ? 0.1 : 0.075}
+      rotateSpeed={0.32} zoomSpeed={compact ? 0.78 : 0.92} minDistance={1.35} maxDistance={68}
+      enablePan={compact} />
   </>;
+}
+
+function useCompactViewport() {
+  const [compact, setCompact] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches);
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 760px)');
+    const update = () => setCompact(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return compact;
 }
 
 export default function Galaxy({ people, selected, onSelect, onZoomChange }: {
@@ -733,9 +758,10 @@ export default function Galaxy({ people, selected, onSelect, onZoomChange }: {
   onSelect: (person: Memorial) => void;
   onZoomChange: (zoomed: boolean) => void;
 }) {
-  return <Canvas className="galaxy-canvas" dpr={[1, 1.5]}
+  const compact = useCompactViewport();
+  return <Canvas className="galaxy-canvas" dpr={compact ? 1 : [1, 1.5]}
     camera={{ position: [0, -10, 28], fov: 46, near: 0.1, far: 125 }}
-    gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}
+    gl={{ antialias: !compact, alpha: false, stencil: false, powerPreference: compact ? 'low-power' : 'high-performance' }}
     onCreated={({ gl, raycaster }) => {
       gl.setClearColor('#03050a');
       raycaster.params.Points = { threshold: 0.16 };
