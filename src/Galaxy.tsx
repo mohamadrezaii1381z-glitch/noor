@@ -131,39 +131,109 @@ const decorativeFragment = `
   }
 `;
 
-const coreVertex = `
-  varying vec3 vNormal;
-  varying vec3 vPosition;
-  varying vec3 vView;
+const accretionVertex = `
+  varying vec3 vLocal;
   void main() {
-    vNormal = normalize(normalMatrix * normal);
-    vPosition = position;
-    vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
-    vView = normalize(-viewPosition.xyz);
-    gl_Position = projectionMatrix * viewPosition;
+    vLocal = position;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
-const coreFragment = `
+const accretionFragment = `
   uniform float uTime;
-  varying vec3 vNormal;
-  varying vec3 vPosition;
-  varying vec3 vView;
+  varying vec3 vLocal;
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
   void main() {
-    vec3 n = normalize(vNormal);
-    float bands = 0.5 + 0.5 * sin(atan(vPosition.y, vPosition.x) * 8.0 + vPosition.z * 14.0 + uTime * 0.22);
-    float plasma = 0.5 + 0.5 * sin(vPosition.y * 19.0 - vPosition.x * 13.0 + uTime * 0.16);
-    float rim = pow(1.0 - max(dot(n, normalize(vView)), 0.0), 2.0);
-    vec3 gold = vec3(1.0, 0.55, 0.2);
-    vec3 white = vec3(1.0, 0.91, 0.7);
-    vec3 blue = vec3(0.28, 0.63, 1.0);
-    vec3 color = mix(gold, white, smoothstep(0.22, 0.85, bands));
-    color = mix(color, blue, smoothstep(0.7, 1.0, plasma) * 0.42);
-    color += vec3(0.36, 0.25, 0.12) * rim;
-    gl_FragColor = vec4(color, 1.0);
+    float r = length(vLocal.xy);
+    float angle = atan(vLocal.y, vLocal.x);
+    float turbulence = noise(vec2(angle * 5.0 + uTime * 0.12, r * 18.0 - uTime * 0.22));
+    float swirl = 0.5 + 0.5 * sin(angle * 9.0 - uTime * 1.1 + r * 26.0 + turbulence * 3.5);
+    float stream = pow(max(0.0, swirl), 7.0);
+    float inner = 1.0 - smoothstep(0.42, 1.7, r);
+    float outerFade = 1.0 - smoothstep(1.96, 2.24, r);
+    float radial = smoothstep(0.32, 0.45, r) * outerFade;
+    vec3 blue = vec3(0.14, 0.45, 1.0);
+    vec3 violet = vec3(0.52, 0.31, 0.98);
+    vec3 amber = vec3(1.0, 0.43, 0.13);
+    vec3 white = vec3(1.0, 0.91, 0.73);
+    vec3 color = mix(blue, violet, smoothstep(0.18, 0.66, turbulence));
+    color = mix(color, amber, inner * 0.92);
+    color = mix(color, white, exp(-abs(r - 0.57) * 5.4) * (0.42 + stream * 0.48));
+    color += vec3(0.35, 0.2, 0.08) * stream;
+    float alpha = radial * (0.4 + turbulence * 0.32 + stream * 0.46);
+    gl_FragColor = vec4(color, alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
 `;
+const jetVertex = `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+const jetFragment = `
+  uniform float uTime;
+  varying vec2 vUv;
+  void main() {
+    float radial = abs(vUv.x - 0.5) * 2.0;
+    float core = exp(-radial * 13.0);
+    float sheath = pow(max(0.0, 1.0 - radial), 1.7);
+    float base = 1.0 - smoothstep(0.0, 0.88, vUv.y);
+    float pulse = 0.9 + 0.1 * sin(uTime * 0.7 - vUv.y * 8.0);
+    vec3 gold = vec3(1.0, 0.66, 0.31);
+    vec3 white = vec3(0.84, 0.92, 1.0);
+    vec3 blue = vec3(0.22, 0.55, 1.0);
+    vec3 color = mix(gold, white, smoothstep(0.0, 0.2, vUv.y));
+    color = mix(color, blue, smoothstep(0.38, 1.0, vUv.y) * 0.72);
+    float alpha = (core * 0.78 + sheath * 0.12) * (0.32 + base * 0.68) * pulse;
+    gl_FragColor = vec4(color, alpha);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+const inflowVertex = `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+const inflowFragment = `
+  uniform float uTime;
+  varying vec2 vUv;
+  void main() {
+    float movingLight = 0.5 + 0.5 * sin(vUv.x * 25.0 - uTime * 1.35);
+    float flare = pow(max(0.0, movingLight), 5.0);
+    float edge = 0.35 + 0.65 * sin(vUv.y * 3.14159);
+    vec3 gold = vec3(1.0, 0.44, 0.14);
+    vec3 white = vec3(1.0, 0.88, 0.68);
+    vec3 color = mix(gold, white, flare * 0.9);
+    gl_FragColor = vec4(color, (0.11 + flare * 0.58) * edge);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+function createInflowGeometry(seed: number) {
+  const path: THREE.Vector3[] = [];
+  for (let i = 0; i <= 100; i++) {
+    const t = i / 100;
+    const radius = 2.08 - t * 1.55;
+    const angle = seed + t * 5.1;
+    path.push(new THREE.Vector3(
+      Math.cos(angle) * radius,
+      Math.sin(angle) * radius,
+      0.035 + Math.sin(t * 8.0 + seed) * 0.045,
+    ));
+  }
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path), 180, 0.014, 5, false);
+}
 
 function hash01(text: string) {
   let hash = 2166136261;
@@ -338,50 +408,92 @@ function NebulaArms() {
 
 function Core() {
   const core = useRef<THREE.Group>(null!);
+  const disk = useRef<THREE.Group>(null!);
   const ringA = useRef<THREE.Mesh>(null!);
   const ringB = useRef<THREE.Mesh>(null!);
   const ringC = useRef<THREE.Mesh>(null!);
-  const material = useMemo(() => new THREE.ShaderMaterial({
-    vertexShader: coreVertex,
-    fragmentShader: coreFragment,
+  const diskMaterial = useMemo(() => new THREE.ShaderMaterial({
+    vertexShader: accretionVertex,
+    fragmentShader: accretionFragment,
     uniforms: { uTime: { value: 0 } },
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
     toneMapped: false,
   }), []);
+  const jetMaterial = useMemo(() => new THREE.ShaderMaterial({
+    vertexShader: jetVertex,
+    fragmentShader: jetFragment,
+    uniforms: { uTime: { value: 0 } },
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  }), []);
+  const inflowMaterial = useMemo(() => new THREE.ShaderMaterial({
+    vertexShader: inflowVertex,
+    fragmentShader: inflowFragment,
+    uniforms: { uTime: { value: 0 } },
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  }), []);
+  const inflows = useMemo(() => Array.from({ length: 6 }, (_, index) => createInflowGeometry(index * Math.PI / 3)), []);
 
   useFrame((state, delta) => {
-    material.uniforms.uTime.value = state.clock.elapsedTime;
-    core.current.rotation.y += delta * 0.032;
-    ringA.current.rotation.z += delta * 0.012;
-    ringB.current.rotation.z -= delta * 0.008;
-    ringC.current.rotation.x += delta * 0.006;
+    const time = state.clock.elapsedTime;
+    diskMaterial.uniforms.uTime.value = time;
+    jetMaterial.uniforms.uTime.value = time;
+    inflowMaterial.uniforms.uTime.value = time;
+    core.current.rotation.y += delta * 0.018;
+    disk.current.rotation.z += delta * 0.045;
+    ringA.current.rotation.z += delta * 0.027;
+    ringB.current.rotation.z -= delta * 0.018;
+    ringC.current.rotation.x += delta * 0.011;
   });
 
   return <group ref={core}>
-    <mesh material={material} raycast={ignoreRaycast}>
-      <sphereGeometry args={[0.43, 48, 48]} />
+    <mesh raycast={ignoreRaycast}>
+      <sphereGeometry args={[0.43, 32, 32]} />
+      <meshBasicMaterial color="#ffb85f" transparent opacity={0.075} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
     </mesh>
     <mesh raycast={ignoreRaycast}>
-      <sphereGeometry args={[0.78, 32, 32]} />
-      <meshBasicMaterial color="#ffcc76" transparent opacity={0.1} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+      <sphereGeometry args={[0.82, 32, 32]} />
+      <meshBasicMaterial color="#4f93ff" transparent opacity={0.025} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
     </mesh>
-    <mesh raycast={ignoreRaycast}>
-      <sphereGeometry args={[1.25, 32, 32]} />
-      <meshBasicMaterial color="#78aaff" transparent opacity={0.035} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
-    </mesh>
-    <mesh ref={ringA} raycast={ignoreRaycast}>
-      <torusGeometry args={[0.82, 0.012, 8, 144]} />
-      <meshBasicMaterial color="#ffd18a" transparent opacity={0.45} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
-    </mesh>
-    <mesh ref={ringB} rotation={[0.72, 0.25, 0.18]} raycast={ignoreRaycast}>
-      <torusGeometry args={[1.08, 0.008, 8, 144]} />
-      <meshBasicMaterial color="#66baff" transparent opacity={0.28} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
-    </mesh>
-    <mesh ref={ringC} rotation={[1.24, 0.42, 0]} raycast={ignoreRaycast}>
-      <torusGeometry args={[0.94, 0.005, 8, 144]} />
-      <meshBasicMaterial color="#b18bff" transparent opacity={0.22} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
-    </mesh>
-    <pointLight color="#ffc875" intensity={8} distance={13} decay={2} />
-    <pointLight color="#4c8bff" intensity={3} distance={8} decay={2} />
+    <group ref={disk} rotation={[-1.08, 0.05, 0]}>
+      <mesh material={diskMaterial} raycast={ignoreRaycast}>
+        <ringGeometry args={[0.32, 2.24, 360, 28]} />
+      </mesh>
+      <mesh scale={[1, 1, 0.9]} raycast={ignoreRaycast}>
+        <sphereGeometry args={[0.31, 48, 48]} />
+        <meshBasicMaterial color="#010207" toneMapped={false} />
+      </mesh>
+      <mesh ref={ringA} raycast={ignoreRaycast}>
+        <torusGeometry args={[0.355, 0.018, 10, 160]} />
+        <meshBasicMaterial color="#fff1d4" transparent opacity={0.86} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+      </mesh>
+      <mesh ref={ringB} raycast={ignoreRaycast}>
+        <torusGeometry args={[0.43, 0.012, 8, 160]} />
+        <meshBasicMaterial color="#ffad54" transparent opacity={0.58} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+      </mesh>
+      <mesh ref={ringC} rotation={[0.08, 0.03, 0.2]} raycast={ignoreRaycast}>
+        <torusGeometry args={[2.08, 0.014, 8, 192]} />
+        <meshBasicMaterial color="#76aaff" transparent opacity={0.24} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+      </mesh>
+      {inflows.map((geometry, index) => <mesh key={`inflow-${index}`} geometry={geometry} material={inflowMaterial} raycast={ignoreRaycast} />)}
+      <mesh material={jetMaterial} position={[0, 0, 2.9]} rotation={[Math.PI / 2, 0, 0]} raycast={ignoreRaycast}>
+        <cylinderGeometry args={[0.012, 0.27, 5.8, 28, 12, true]} />
+      </mesh>
+      <mesh material={jetMaterial} position={[0, 0, -2.9]} rotation={[-Math.PI / 2, 0, 0]} raycast={ignoreRaycast}>
+        <cylinderGeometry args={[0.012, 0.27, 5.8, 28, 12, true]} />
+      </mesh>
+    </group>
+    <pointLight color="#ffd09a" intensity={7} distance={8} decay={2} />
+    <pointLight color="#63a8ff" intensity={4} distance={12} decay={2} />
   </group>;
 }
 
