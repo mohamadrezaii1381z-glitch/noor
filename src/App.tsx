@@ -1,19 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownLeft, ArrowUpRight, CircleHelp, RotateCcw, Search, X } from 'lucide-react';
+import { ArrowDownLeft, RotateCcw, Search, X } from 'lucide-react';
 import Galaxy from './Galaxy';
-import type { DatasetSummary, Memorial, SourceReference } from './types';
+import type { Memorial, SourceReference } from './types';
 
 const ARCHIVE_FILE = `${import.meta.env.BASE_URL}data/iran-massacre.json`;
-const emptySummary: DatasetSummary = {
-  sourceRecordsDiscovered: null,
-  uniquePeople: 0,
-  duplicateIds: 0,
-  invalidIds: 0,
-  recordsWithMissingFields: 0,
-  missingFieldValues: 0,
-  grades: { A: 0, B: 0, C: 0, D: 0, unknown: 0 },
-};
-
 type LoadState = 'loading' | 'ready' | 'missing' | 'invalid';
 
 function recordObject(value: unknown): Record<string, unknown> | null {
@@ -141,7 +131,7 @@ function normalizeSearch(value: string) {
 
 function Profile({ person, onClose }: { person: Memorial; onClose: () => void }) {
   const displayName = person.name_fa || person.name_en || '';
-  return <section className="profile-card text-profile name-only-profile" aria-label={displayName ? `یادمان ${displayName}` : 'یادمان'}>
+  return <section className="profile-card name-only-profile" aria-label={displayName ? `یادمان ${displayName}` : 'یادمان'}>
     <button className="close-profile" aria-label="بستن یادمان" onClick={onClose}><X size={18} /></button>
     <div className="profile-content">
       {displayName && <h2>{displayName}</h2>}
@@ -149,53 +139,14 @@ function Profile({ person, onClose }: { person: Memorial; onClose: () => void })
   </section>;
 }
 
-function ReportSheet({ summary, loadState, onClose }: {
-  summary: DatasetSummary;
-  loadState: LoadState;
-  onClose: () => void;
-}) {
-  return <div className="sheet-backdrop" onClick={onClose}>
-    <section className="report-sheet" onClick={(event) => event.stopPropagation()}>
-      <button className="sheet-close" onClick={onClose} aria-label="بستن"><X size={17} /></button>
-      <div className="profile-eyebrow"><span className="tiny-star" /> شفافیت داده‌ها</div>
-      <h2>فهرست یادبود دولتی و وضعیت داده‌ها</h2>
-      <p className="report-intro">این رکوردها از فهرست یادبود منتشرشده از سوی دولت ایران آمده‌اند؛ درج در فهرست، تأیید مستقل هویت نیست. هر ستاره از یک رکورد و شناسهٔ ردیف منبع آن ساخته می‌شود؛ شناسه اثبات هویت یکتا نیست و دادهٔ نمایشی یا نامِ حدسی اضافه نمی‌شود.</p>
-      <div className="report-grid">
-        <div><b>{summary.sourceRecordsDiscovered ?? '—'}</b><span>رکوردهای منبع کشف‌شده</span></div>
-        <div><b>{summary.uniquePeople}</b><span>رکوردهای یکتای بارگذاری‌شده</span></div>
-        <div><b>{summary.uniquePeople}</b><span>ستاره‌های داده‌محور</span></div>
-        <div><b>{summary.recordsWithMissingFields}</b><span>رکورد با فیلدهای ناقص</span></div>
-        <div><b>{summary.missingFieldValues}</b><span>مقدارِ فیلدِ در دسترس نیست</span></div>
-        <div><b>{summary.duplicateIds}</b><span>شناسهٔ تکراری کنارگذاشته‌شده</span></div>
-        <div><b>{summary.invalidIds}</b><span>رکورد بدون شناسه</span></div>
-        <div><b>{summary.grades.A}</b><span>درجهٔ شواهد A</span></div>
-        <div><b>{summary.grades.B}</b><span>درجهٔ شواهد B</span></div>
-        <div><b>{summary.grades.C}</b><span>درجهٔ شواهد C</span></div>
-        <div><b>{summary.grades.D}</b><span>درجهٔ D · سرنخ تأییدنشده</span></div>
-        <div><b>{summary.grades.unknown}</b><span>بدون درجهٔ ثبت‌شده</span></div>
-      </div>
-      {loadState !== 'ready' && <div className="access-note"><CircleHelp size={17} /><span>
-        {loadState === 'loading' ? 'در حال خواندن فایل محلی آرشیو…' : loadState === 'invalid'
-          ? 'فایل آرشیو محلی قابل‌خواندن نیست؛ هیچ ستاره‌ای برای آن ساخته نشده است.'
-          : 'فایل دادهٔ واقعی آرشیو در مسیر محلی موجود نیست. برای همین هیچ رکورد یا ستارهٔ ساختگی نمایش داده نمی‌شود.'}
-      </span></div>}
-      <a className="api-link" href="https://fa.wikisource.org/wiki/فهرست_دولتی_کشته‌شدگان_خیزش_۱۴۰۴_ایران" target="_blank" rel="noreferrer">
-        فهرست یادبود دولتی (رونوشت ویکی‌سورس) <ArrowUpRight size={14} />
-      </a>
-    </section>
-  </div>;
-}
-
 export default function App() {
   const [people, setPeople] = useState<Memorial[]>([]);
-  const [summary, setSummary] = useState<DatasetSummary>(emptySummary);
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [isZoomed, setIsZoomed] = useState(false);
   const [mobileQuiet, setMobileQuiet] = useState(false);
   const [cameraResetSignal, setCameraResetSignal] = useState(0);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Memorial | null>(null);
-  const [showReport, setShowReport] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -222,7 +173,7 @@ export default function App() {
         event.preventDefault();
         searchInput.current?.focus();
       }
-      if (event.key === 'Escape') { setQuery(''); setSelected(null); setShowReport(false); }
+      if (event.key === 'Escape') { setQuery(''); setSelected(null); }
     };
     window.addEventListener('keydown', handleShortcut);
     return () => window.removeEventListener('keydown', handleShortcut);
@@ -240,50 +191,19 @@ export default function App() {
       if (!rows) throw new Error('invalid');
 
       const unique = new Map<string, Memorial>();
-      let duplicateIds = 0;
-      let invalidIds = 0;
       for (const row of rows) {
         const person = normalizeRecord(row);
-        if (!person) { invalidIds++; continue; }
+        if (!person) continue;
         const identity = String(person.source_id);
         const prior = unique.get(identity);
         if (prior) {
-          duplicateIds++;
           unique.set(identity, mergeSameId(prior, person));
           continue;
         }
         unique.set(identity, person);
       }
-      const loaded = [...unique.values()];
-      const grades: DatasetSummary['grades'] = { A: 0, B: 0, C: 0, D: 0, unknown: 0 };
-      let recordsWithMissingFields = 0;
-      let missingFieldValues = 0;
-      for (const person of loaded) {
-        if (person.evidence_grade) grades[person.evidence_grade]++;
-        else grades.unknown++;
-        const requiredValues = [
-          Boolean(person.name_fa || person.name_en), Boolean(person.age), Boolean(person.city || person.province),
-          Boolean(person.date_of_death), Boolean(person.evidence_grade), Boolean(person.biography || person.biography_en || person.description || person.description_en),
-        ];
-        const missing = requiredValues.filter((value) => !value).length;
-        if (missing) recordsWithMissingFields++;
-        missingFieldValues += missing;
-      }
-      const declaredValue = dataset?.source_total ?? dataset?.total_records;
-      const declaredTotal = Number(declaredValue);
-      const discovered = declaredValue !== undefined && declaredValue !== null &&
-        Number.isSafeInteger(declaredTotal) && declaredTotal >= 0 ? declaredTotal : rows.length;
       if (!active) return;
-      setPeople(loaded);
-      setSummary({
-        sourceRecordsDiscovered: discovered,
-        uniquePeople: loaded.length,
-        duplicateIds,
-        invalidIds,
-        recordsWithMissingFields,
-        missingFieldValues,
-        grades,
-      });
+      setPeople([...unique.values()]);
       setLoadState('ready');
     }).catch((error: unknown) => {
       if (!active) return;
@@ -310,7 +230,6 @@ export default function App() {
   const resetCamera = () => {
     setSelected(null);
     setQuery('');
-    setShowReport(false);
     setCameraResetSignal((signal) => signal + 1);
   };
 
@@ -319,7 +238,7 @@ export default function App() {
     <div className="vignette" aria-hidden="true" />
     <header className="topbar">
       <a className="brand" href="#top" aria-label="نور، آغاز"><span className="brand-mark"><i /><i /><i /></span><span>نور</span><small>جاویدنام‌های ابدی</small></a>
-      <div className="top-meta"><span className="live-dot" /><span className="record-count">{loadState === 'loading' ? 'در حال گشودن آسمان' : `${people.length.toLocaleString('fa-IR')} ستارهٔ ثبت‌شده`}</span><span className="meta-divider" /><button className="report-button" onClick={() => setShowReport(true)}>گزارش داده‌ها <ArrowUpRight size={14} /></button><button className="view-reset-button" onClick={resetCamera} aria-label="بازگشت دوربین به نمای آغازین" title="بازگشت دوربین به نمای آغازین"><RotateCcw size={15} /></button></div>
+      <button className="view-reset-button" onClick={resetCamera} aria-label="بازگشت دوربین به نمای آغازین" title="بازگشت دوربین به نمای آغازین"><RotateCcw size={15} /></button>
     </header>
 
     <section className="opening-copy" id="top">
@@ -344,17 +263,13 @@ export default function App() {
       </div>}
     </section>
 
-    {people.length === 0 && <div className="empty-state"><span className="empty-orbit"><i /></span><div><b>{loadState === 'loading' ? 'در حال خواندن آرشیو اسامی' : 'فایل محلی آرشیو در دسترس نیست'}</b><p>تا زمان بارگذاری رکوردهای واقعی، هیچ نام یا ستارهٔ نمایشی ساخته نمی‌شود.</p></div><button onClick={() => setShowReport(true)}>وضعیت داده‌ها <ArrowUpRight size={14} /></button></div>}
+    {people.length === 0 && <div className="empty-state"><span className="empty-orbit"><i /></span><div><b>{loadState === 'loading' ? 'در حال خواندن آرشیو اسامی' : 'فایل محلی آرشیو در دسترس نیست'}</b><p>تا زمان بارگذاری آرشیو، نام یا ستاره‌ای نمایش داده نمی‌شود.</p></div></div>}
 
     {selected && <div className="profile-transition"><Profile person={selected} onClose={() => setSelected(null)} /></div>}
 
     <footer className="bottom-bar">
       <div className="gesture-hint"><span className="drag-symbol">↔</span><span>برای چرخاندن، بکشید</span><i /><span>برای نزدیک‌شدن، پیمایش کنید</span></div>
-      <div className="star-count"><span className="count-glow" />{people.length.toLocaleString('fa-IR')} <span>نام در این آسمان</span></div>
-      <button className="scroll-cue" onClick={() => setShowReport(true)} aria-label="اطلاعات دربارهٔ یادمان"><CircleHelp size={17} /></button>
     </footer>
 
-    {!selected && <div className="side-note"><span className="side-rule" /> GOVERNMENT-PUBLISHED MEMORIAL LIST</div>}
-    {showReport && <ReportSheet summary={summary} loadState={loadState} onClose={() => setShowReport(false)} />}
   </main>;
 }

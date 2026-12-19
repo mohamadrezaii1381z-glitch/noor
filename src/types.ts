@@ -26,22 +26,3 @@ export interface Memorial {
   source_references?: SourceReference[];
   [key: string]: unknown;
 }
-
-export interface Dataset {
-  source?: string;
-  source_total?: number;
-  total_records?: number;
-  imported_at?: string;
-  records?: unknown[];
-  data?: unknown[];
-}
-
-export interface DatasetSummary {
-  sourceRecordsDiscovered: number | null;
-  uniquePeople: number;
-  duplicateIds: number;
-  invalidIds: number;
-  recordsWithMissingFields: number;
-  missingFieldValues: number;
-  grades: Record<'A' | 'B' | 'C' | 'D' | 'unknown', number>;
-}
