@@ -179,6 +179,7 @@ const jetVertex = `
 `;
 const jetFragment = `
   uniform float uTime;
+  uniform float uIntensity;
   varying vec2 vUv;
   void main() {
     float radial = abs(vUv.x - 0.5) * 2.0;
@@ -191,8 +192,8 @@ const jetFragment = `
     vec3 blue = vec3(0.22, 0.55, 1.0);
     vec3 color = mix(gold, white, smoothstep(0.0, 0.2, vUv.y));
     color = mix(color, blue, smoothstep(0.38, 1.0, vUv.y) * 0.72);
-    float alpha = (core * 0.78 + sheath * 0.12) * (0.32 + base * 0.68) * pulse;
-    gl_FragColor = vec4(color, alpha);
+    float alpha = (core * 0.78 + sheath * 0.12) * (0.32 + base * 0.68) * pulse * uIntensity;
+    gl_FragColor = vec4(color * uIntensity, alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -422,10 +423,20 @@ function Core() {
     blending: THREE.AdditiveBlending,
     toneMapped: false,
   }), []);
-  const jetMaterial = useMemo(() => new THREE.ShaderMaterial({
+  const nearJetMaterial = useMemo(() => new THREE.ShaderMaterial({
     vertexShader: jetVertex,
     fragmentShader: jetFragment,
-    uniforms: { uTime: { value: 0 } },
+    uniforms: { uTime: { value: 0 }, uIntensity: { value: 1.0 } },
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  }), []);
+  const farJetMaterial = useMemo(() => new THREE.ShaderMaterial({
+    vertexShader: jetVertex,
+    fragmentShader: jetFragment,
+    uniforms: { uTime: { value: 0 }, uIntensity: { value: 0.22 } },
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
@@ -446,9 +457,10 @@ function Core() {
   useFrame((state, delta) => {
     const time = state.clock.elapsedTime;
     diskMaterial.uniforms.uTime.value = time;
-    jetMaterial.uniforms.uTime.value = time;
+    nearJetMaterial.uniforms.uTime.value = time;
+    farJetMaterial.uniforms.uTime.value = time;
     inflowMaterial.uniforms.uTime.value = time;
-    core.current.rotation.y += delta * 0.018;
+    core.current.rotation.z += delta * 0.0038;
     disk.current.rotation.z += delta * 0.045;
     ringA.current.rotation.z += delta * 0.027;
     ringB.current.rotation.z -= delta * 0.018;
@@ -464,7 +476,7 @@ function Core() {
       <sphereGeometry args={[0.82, 32, 32]} />
       <meshBasicMaterial color="#4f93ff" transparent opacity={0.025} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
     </mesh>
-    <group ref={disk} rotation={[-1.08, 0.05, 0]}>
+    <group ref={disk} rotation={[0.06, 0, 0]}>
       <mesh material={diskMaterial} raycast={ignoreRaycast}>
         <ringGeometry args={[0.32, 2.24, 360, 28]} />
       </mesh>
@@ -485,10 +497,10 @@ function Core() {
         <meshBasicMaterial color="#76aaff" transparent opacity={0.24} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
       </mesh>
       {inflows.map((geometry, index) => <mesh key={`inflow-${index}`} geometry={geometry} material={inflowMaterial} raycast={ignoreRaycast} />)}
-      <mesh material={jetMaterial} position={[0, 0, 2.9]} rotation={[Math.PI / 2, 0, 0]} raycast={ignoreRaycast}>
+      <mesh material={nearJetMaterial} position={[0, 0, 2.9]} rotation={[Math.PI / 2, 0, 0]} raycast={ignoreRaycast}>
         <cylinderGeometry args={[0.012, 0.27, 5.8, 28, 12, true]} />
       </mesh>
-      <mesh material={jetMaterial} position={[0, 0, -2.9]} rotation={[-Math.PI / 2, 0, 0]} raycast={ignoreRaycast}>
+      <mesh material={farJetMaterial} position={[0, 0, -2.9]} rotation={[-Math.PI / 2, 0, 0]} raycast={ignoreRaycast}>
         <cylinderGeometry args={[0.012, 0.27, 5.8, 28, 12, true]} />
       </mesh>
     </group>
@@ -555,12 +567,12 @@ function StarField({ people, selected, onSelect, controls, galaxyRotation }: {
     if (!travel.current) return;
 
     const target = new THREE.Vector3(0, 0, 0);
-    const destination = new THREE.Vector3(0, 0, 28);
+    const destination = new THREE.Vector3(0, -10, 28);
     if (selected && selectedIndex >= 0) {
       const position = new THREE.Vector3(...starPoint(selected));
       position.applyAxisAngle(new THREE.Vector3(0, 0, 1), galaxyRotation.current?.rotation.z ?? 0);
       target.copy(position);
-      destination.set(position.x + 0.08, position.y + 0.08, position.z + 3.4);
+      destination.set(position.x + 0.08, position.y - 1.1, position.z + 3.4);
     }
     const easing = 1 - Math.exp(-delta * (selected ? 1.25 : 0.8));
     camera.position.lerp(destination, easing);
@@ -592,7 +604,7 @@ function Scene({ people, selected, onSelect }: {
   const galaxyRotation = useRef<THREE.Group>(null!);
 
   useFrame((state) => {
-    if (galaxyRotation.current) galaxyRotation.current.rotation.z = state.clock.elapsedTime * 0.0024;
+    if (galaxyRotation.current) galaxyRotation.current.rotation.z = state.clock.elapsedTime * 0.0038;
   });
 
   return <>
@@ -617,7 +629,7 @@ export default function Galaxy({ people, selected, onSelect }: {
   onSelect: (person: Memorial) => void;
 }) {
   return <Canvas className="galaxy-canvas" dpr={[1, 1.5]}
-    camera={{ position: [0, 0, 28], fov: 46, near: 0.1, far: 125 }}
+    camera={{ position: [0, -10, 28], fov: 46, near: 0.1, far: 125 }}
     gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}
     onCreated={({ gl, raycaster }) => {
       gl.setClearColor('#03050a');
