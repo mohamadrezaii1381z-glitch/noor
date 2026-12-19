@@ -689,17 +689,27 @@ function StarField({ people, selected, onSelect, controls, galaxyRotation }: {
     onPointerOut={() => { document.body.style.cursor = ''; }} />;
 }
 
-function Scene({ people, selected, onSelect }: {
+function Scene({ people, selected, onSelect, onZoomChange }: {
   people: Memorial[];
   selected: Memorial | null;
   onSelect: (person: Memorial) => void;
+  onZoomChange: (zoomed: boolean) => void;
 }) {
   const controls = useRef<any>(null);
   const galaxyRotation = useRef<THREE.Group>(null!);
+  const zoomed = useRef(false);
 
   useFrame((state) => {
     if (galaxyRotation.current) galaxyRotation.current.rotation.z = state.clock.elapsedTime * 0.0038;
+    const target = controls.current?.target;
+    const distance = target ? state.camera.position.distanceTo(target) : state.camera.position.length();
+    const nextZoomed = zoomed.current ? distance < 24 : distance < 20.5;
+    if (nextZoomed !== zoomed.current) {
+      zoomed.current = nextZoomed;
+      onZoomChange(nextZoomed);
+    }
   });
+  useEffect(() => () => { if (zoomed.current) onZoomChange(false); }, [onZoomChange]);
 
   return <>
     <color attach="background" args={['#03050a']} />
@@ -717,10 +727,11 @@ function Scene({ people, selected, onSelect }: {
   </>;
 }
 
-export default function Galaxy({ people, selected, onSelect }: {
+export default function Galaxy({ people, selected, onSelect, onZoomChange }: {
   people: Memorial[];
   selected: Memorial | null;
   onSelect: (person: Memorial) => void;
+  onZoomChange: (zoomed: boolean) => void;
 }) {
   return <Canvas className="galaxy-canvas" dpr={[1, 1.5]}
     camera={{ position: [0, -10, 28], fov: 46, near: 0.1, far: 125 }}
@@ -729,6 +740,6 @@ export default function Galaxy({ people, selected, onSelect }: {
       gl.setClearColor('#03050a');
       raycaster.params.Points = { threshold: 0.16 };
     }}>
-    <Suspense fallback={null}><Scene people={people} selected={selected} onSelect={onSelect} /></Suspense>
+    <Suspense fallback={null}><Scene people={people} selected={selected} onSelect={onSelect} onZoomChange={onZoomChange} /></Suspense>
   </Canvas>;
 }
