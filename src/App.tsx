@@ -3,7 +3,7 @@ import { ArrowDownLeft, ArrowUpRight, CircleHelp, Search, X } from 'lucide-react
 import Galaxy from './Galaxy';
 import type { DatasetSummary, Memorial, SourceReference } from './types';
 
-const ARCHIVE_FILE = '/data/iran-massacre.json';
+const ARCHIVE_FILE = `${import.meta.env.BASE_URL}data/iran-massacre.json`;
 const emptySummary: DatasetSummary = {
   sourceRecordsDiscovered: null,
   uniquePeople: 0,
@@ -153,8 +153,11 @@ function gradeLabel(grade?: Memorial['evidence_grade']) {
 }
 
 function verificationLabel(person: Memorial) {
-  if (person.evidence_grade === 'D') return 'سرنخ درجهٔ D · تأییدنشده';
   const status = person.verification_status?.toLocaleLowerCase();
+  if (status && /government-list inclusion only|not independent verification/.test(status)) {
+    return 'فقط درج در فهرست دولتی؛ تأیید مستقل هویت نیست';
+  }
+  if (person.evidence_grade === 'D') return 'سرنخ درجهٔ D · تأییدنشده';
   if (status && /verified|confirmed|تأیید/.test(status) && !/unverified|not verified|تأییدنشده|pending/.test(status)) {
     return 'تأییدشده در منبع';
   }
@@ -170,7 +173,7 @@ function Profile({ person, onClose }: { person: Memorial; onClose: () => void })
   return <section className="profile-card text-profile" aria-label={displayName ? `یادمان ${displayName}` : `یادمان ${person.source_id}`}>
     <button className="close-profile" aria-label="بستن یادمان" onClick={onClose}><X size={18} /></button>
     <div className="profile-content">
-      <div className="profile-eyebrow"><span className="tiny-star" /> یادمانِ ثبت‌شده در آرشیو اسامی</div>
+      <div className="profile-eyebrow"><span className="tiny-star" /> نام درج‌شده در فهرست یادبود دولتی</div>
       {person.name_fa && <h2>{person.name_fa}</h2>}
       {person.name_en && <div className="latin-name" dir="ltr">{person.name_en}</div>}
       {!displayName && <div className="profile-id" dir="ltr">{person.source_id}</div>}
@@ -193,7 +196,7 @@ function Profile({ person, onClose }: { person: Memorial; onClose: () => void })
         </a>)}
       </div>}
       {person.source_url && /^https?:\/\//i.test(person.source_url) && <a className="source-link" href={person.source_url} target="_blank" rel="noreferrer">
-        مشاهدهٔ پرونده در منبع اصلی <ArrowUpRight size={14} />
+        مشاهدهٔ فهرست یادبود دولتی <ArrowUpRight size={14} />
       </a>}
     </div>
   </section>;
@@ -208,8 +211,8 @@ function ReportSheet({ summary, loadState, onClose }: {
     <section className="report-sheet" onClick={(event) => event.stopPropagation()}>
       <button className="sheet-close" onClick={onClose} aria-label="بستن"><X size={17} /></button>
       <div className="profile-eyebrow"><span className="tiny-star" /> شفافیت داده‌ها</div>
-      <h2>آرشیو اسامی و وضعیت داده‌ها</h2>
-      <p className="report-intro">هر ستاره از یک رکورد و شناسهٔ ردیف منبع آن در فایل محلی ساخته می‌شود؛ این شناسه اثبات هویت یکتا نیست و دادهٔ نمایشی یا نامِ حدسی اضافه نمی‌شود.</p>
+      <h2>فهرست یادبود دولتی و وضعیت داده‌ها</h2>
+      <p className="report-intro">این رکوردها از فهرست یادبود منتشرشده از سوی دولت ایران آمده‌اند؛ درج در فهرست، تأیید مستقل هویت نیست. هر ستاره از یک رکورد و شناسهٔ ردیف منبع آن ساخته می‌شود؛ شناسه اثبات هویت یکتا نیست و دادهٔ نمایشی یا نامِ حدسی اضافه نمی‌شود.</p>
       <div className="report-grid">
         <div><b>{summary.sourceRecordsDiscovered ?? '—'}</b><span>رکوردهای منبع کشف‌شده</span></div>
         <div><b>{summary.uniquePeople}</b><span>رکوردهای یکتای بارگذاری‌شده</span></div>
@@ -229,8 +232,8 @@ function ReportSheet({ summary, loadState, onClose }: {
           ? 'فایل آرشیو محلی قابل‌خواندن نیست؛ هیچ ستاره‌ای برای آن ساخته نشده است.'
           : 'فایل دادهٔ واقعی آرشیو در مسیر محلی موجود نیست. برای همین هیچ رکورد یا ستارهٔ ساختگی نمایش داده نمی‌شود.'}
       </span></div>}
-      <a className="api-link" href="https://theiranmassacre.com/names?view=rows" target="_blank" rel="noreferrer">
-        آرشیو اسامیِ منبع اصلی <ArrowUpRight size={14} />
+      <a className="api-link" href="https://fa.wikisource.org/wiki/فهرست_دولتی_کشته‌شدگان_خیزش_۱۴۰۴_ایران" target="_blank" rel="noreferrer">
+        فهرست یادبود دولتی (رونوشت ویکی‌سورس) <ArrowUpRight size={14} />
       </a>
     </section>
   </div>;
@@ -377,7 +380,7 @@ export default function App() {
       <button className="scroll-cue" onClick={() => setShowReport(true)} aria-label="اطلاعات دربارهٔ یادمان"><CircleHelp size={17} /></button>
     </footer>
 
-    {!selected && <div className="side-note"><span className="side-rule" /> THE IRAN MASSACRE · NAMES ARCHIVE</div>}
+    {!selected && <div className="side-note"><span className="side-rule" /> GOVERNMENT-PUBLISHED MEMORIAL LIST</div>}
     {showReport && <ReportSheet summary={summary} loadState={loadState} onClose={() => setShowReport(false)} />}
   </main>;
 }
