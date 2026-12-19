@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownLeft, ArrowUpRight, CircleHelp, Search, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, CircleHelp, RotateCcw, Search, X } from 'lucide-react';
 import Galaxy from './Galaxy';
 import type { DatasetSummary, Memorial, SourceReference } from './types';
 
@@ -191,10 +191,30 @@ export default function App() {
   const [summary, setSummary] = useState<DatasetSummary>(emptySummary);
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [isZoomed, setIsZoomed] = useState(false);
+  const [mobileQuiet, setMobileQuiet] = useState(false);
+  const [cameraResetSignal, setCameraResetSignal] = useState(0);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Memorial | null>(null);
   const [showReport, setShowReport] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const mobile = window.matchMedia('(max-width: 760px)');
+    let timer: number | undefined;
+    const scheduleQuietMode = () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      if (mobile.matches) {
+        setMobileQuiet(false);
+        timer = window.setTimeout(() => setMobileQuiet(true), 2700);
+      } else setMobileQuiet(false);
+    };
+    scheduleQuietMode();
+    mobile.addEventListener('change', scheduleQuietMode);
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      mobile.removeEventListener('change', scheduleQuietMode);
+    };
+  }, []);
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -287,13 +307,19 @@ export default function App() {
     setSelected(person);
     setQuery('');
   };
+  const resetCamera = () => {
+    setSelected(null);
+    setQuery('');
+    setShowReport(false);
+    setCameraResetSignal((signal) => signal + 1);
+  };
 
-  return <main className={`experience${isZoomed ? ' zoomed-in' : ''}`} dir="rtl">
-    <Galaxy people={people} selected={selected} onSelect={openPerson} onZoomChange={setIsZoomed} />
+  return <main className={`experience${isZoomed ? ' zoomed-in' : ''}${mobileQuiet ? ' mobile-quiet' : ''}`} dir="rtl">
+    <Galaxy people={people} selected={selected} onSelect={openPerson} onZoomChange={setIsZoomed} resetSignal={cameraResetSignal} />
     <div className="vignette" aria-hidden="true" />
     <header className="topbar">
       <a className="brand" href="#top" aria-label="نور، آغاز"><span className="brand-mark"><i /><i /><i /></span><span>نور</span><small>جاویدنام‌های ابدی</small></a>
-      <div className="top-meta"><span className="live-dot" />{loadState === 'loading' ? 'در حال گشودن آسمان' : `${people.length.toLocaleString('fa-IR')} ستارهٔ ثبت‌شده`}<span className="meta-divider" /><button className="report-button" onClick={() => setShowReport(true)}>گزارش داده‌ها <ArrowUpRight size={14} /></button></div>
+      <div className="top-meta"><span className="live-dot" /><span className="record-count">{loadState === 'loading' ? 'در حال گشودن آسمان' : `${people.length.toLocaleString('fa-IR')} ستارهٔ ثبت‌شده`}</span><span className="meta-divider" /><button className="report-button" onClick={() => setShowReport(true)}>گزارش داده‌ها <ArrowUpRight size={14} /></button><button className="view-reset-button" onClick={resetCamera} aria-label="بازگشت دوربین به نمای آغازین" title="بازگشت دوربین به نمای آغازین"><RotateCcw size={15} /></button></div>
     </header>
 
     <section className="opening-copy" id="top">

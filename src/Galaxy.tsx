@@ -701,19 +701,22 @@ function StarField({ people, selected, onSelect, controls, galaxyRotation }: {
     onPointerOut={() => { document.body.style.cursor = ''; }} />;
 }
 
-function Scene({ people, selected, onSelect, onZoomChange }: {
+function Scene({ people, selected, onSelect, onZoomChange, resetSignal }: {
   people: Memorial[];
   selected: Memorial | null;
   onSelect: (person: Memorial) => void;
   onZoomChange: (zoomed: boolean) => void;
+  resetSignal: number;
 }) {
   const compact = useThree((state) => state.size.width < 760);
+  const clock = useThree((state) => state.clock);
   const controls = useRef<any>(null);
   const galaxyRotation = useRef<THREE.Group>(null!);
+  const rotationEpoch = useRef(0);
   const zoomed = useRef(false);
 
   useFrame((state) => {
-    if (galaxyRotation.current) galaxyRotation.current.rotation.z = state.clock.elapsedTime * 0.0038;
+    if (galaxyRotation.current) galaxyRotation.current.rotation.z = (state.clock.elapsedTime - rotationEpoch.current) * 0.0038;
     const target = controls.current?.target;
     const distance = target ? state.camera.position.distanceTo(target) : state.camera.position.length();
     const nextZoomed = zoomed.current ? distance < 24 : distance < 20.5;
@@ -723,6 +726,13 @@ function Scene({ people, selected, onSelect, onZoomChange }: {
     }
   });
   useEffect(() => () => { if (zoomed.current) onZoomChange(false); }, [onZoomChange]);
+  useEffect(() => {
+    if (resetSignal > 0) {
+      rotationEpoch.current = clock.elapsedTime;
+      if (galaxyRotation.current) galaxyRotation.current.rotation.z = 0;
+      controls.current?.reset();
+    }
+  }, [clock, resetSignal]);
 
   return <>
     <color attach="background" args={['#03050a']} />
@@ -752,11 +762,12 @@ function useCompactViewport() {
   return compact;
 }
 
-export default function Galaxy({ people, selected, onSelect, onZoomChange }: {
+export default function Galaxy({ people, selected, onSelect, onZoomChange, resetSignal }: {
   people: Memorial[];
   selected: Memorial | null;
   onSelect: (person: Memorial) => void;
   onZoomChange: (zoomed: boolean) => void;
+  resetSignal: number;
 }) {
   const compact = useCompactViewport();
   return <Canvas className="galaxy-canvas" dpr={compact ? 1 : [1, 1.5]}
@@ -766,6 +777,6 @@ export default function Galaxy({ people, selected, onSelect, onZoomChange }: {
       gl.setClearColor('#03050a');
       raycaster.params.Points = { threshold: 0.16 };
     }}>
-    <Suspense fallback={null}><Scene people={people} selected={selected} onSelect={onSelect} onZoomChange={onZoomChange} /></Suspense>
+    <Suspense fallback={null}><Scene people={people} selected={selected} onSelect={onSelect} onZoomChange={onZoomChange} resetSignal={resetSignal} /></Suspense>
   </Canvas>;
 }
